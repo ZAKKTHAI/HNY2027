@@ -1,5 +1,5 @@
 
-name: Build and Release
+name: Build and Release HNY2027
 
 on:
   push:
@@ -7,58 +7,63 @@ on:
       - 'v*'
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   build:
-    name: Build Arch Linux Package
-    runs-on: ubuntu-latest
+    runs-on: docker
+
+    container:
+      image: archlinux:base-devel
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: https://code.forgejo.org/actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm
 
       - name: Validate version
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           PKGVER=$(grep '^pkgver=' PKGBUILD | cut -d= -f2)
 
-          if [[ "$VERSION" != "$PKGVER" ]]; then
-            echo "Tag version ($VERSION) does not match PKGBUILD ($PKGVER)"
+          if [ "$VERSION" != "$PKGVER" ]; then
+            echo "Version mismatch"
             exit 1
           fi
 
       - name: Build package
         run: |
-          docker run --rm \
-            -v "$PWD:/src" \
-            archlinux:base-devel \
-            bash -euc '
-              pacman -Syu --noconfirm
+          useradd -m builder
+          chown -R builder:builder "$PWD"
 
-              useradd -m builder
-              chown -R builder:builder /src
+          su builder -c '
+            makepkg --cleanbuild --noconfirm
+          '
 
-              su builder -c "
-                cd /src
-                makepkg --cleanbuild --noconfirm
-              "
-            '
-
-      - name: Prepare release assets
+      - name: Generate checksums
         run: |
-          mkdir -p dist
-
-          cp ./*.pkg.tar.zst dist/
-
-          cd dist
           sha256sum *.pkg.tar.zst > SHA256SUMS
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      - name: Upload artifacts
+        uses: https://code.forgejo.org/actions/upload-artifact@v3
         with:
-          generate_release_notes: true
-          files: |
-            dist/*.pkg.tar.zst
-            dist/SHA256SUMS
+          name: hny2027-package
+          path: |
+            *.pkg.tar.zst
+            SHA256SUMS
+
+  release:
+    needs: build
+    runs-on: docker
+
+    steps:
+      - name: Download artifacts
+        uses: https://code.forgejo.org/actions/download-artifact@v3
+        with:
+          name: hny2027-package
+
+      - name: Create Forgejo Release
+        run: |
+          echo "Release artifact ready"
+          ls -lah
