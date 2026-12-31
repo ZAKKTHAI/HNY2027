@@ -1,17 +1,16 @@
 
 #!/usr/bin/env bash
 
-# HNY 2027 - Happy New Year Terminal Animation
-# Copyright (C) 2027 ZAKKTH-AI
+# HNY 2027
+# ZAKKTH-AI
 
 set -u
 
-if [[ ! -t 1 ]]; then
-    echo "hny2027: interactive terminal required."
+[[ -t 1 ]] || {
+    echo "Interactive terminal required."
     exit 1
-fi
+}
 
-# ANSI colors
 RESET='\033[0m'
 BOLD='\033[1m'
 GOLD='\033[38;5;220m'
@@ -23,12 +22,12 @@ WHITE='\033[97m'
 
 cleanup() {
     printf '\033[0m\033[?25h\033[2J\033[H'
-    exit 0
 }
 
-trap cleanup INT TERM EXIT
+trap cleanup EXIT
+trap 'exit 0' INT TERM
 
-printf '\033[?25l\033[2J'
+printf '\033[?25l'
 
 colors=("$GOLD" "$RED" "$CYAN" "$PINK" "$GREEN" "$WHITE")
 symbols=("*" "+" "." "✦" "·" "✧")
@@ -39,72 +38,71 @@ while true; do
     cols=$(tput cols)
     rows=$(tput lines)
 
-    printf '\033[H'
+    (( cols < 10 || rows < 8 )) && {
+        sleep 1
+        continue
+    }
 
-    # Background
-    for ((y=0; y<rows; y++)); do
-        for ((x=0; x<cols; x++)); do
-            if (( RANDOM % 100 < 3 )); then
-                c=${colors[RANDOM % ${#colors[@]}]}
-                s=${symbols[RANDOM % ${#symbols[@]}]}
-                printf '%b%s%b' "$c" "$s" "$RESET"
-            else
-                printf ' '
-            fi
-        done
-        printf '\n'
-    done
-
-    # Center position
     center_x=$((cols / 2))
     center_y=$((rows / 2))
 
-    # Main title
+    printf '\033[2J\033[H'
+
+    # Starry background
+    for ((i=0; i<cols*rows/35; i++)); do
+        x=$((RANDOM % cols + 1))
+        y=$((RANDOM % rows + 1))
+        c=${colors[RANDOM % ${#colors[@]}]}
+        s=${symbols[RANDOM % ${#symbols[@]}]}
+
+        printf '\033[%d;%dH%b%s%b' "$y" "$x" "$c" "$s" "$RESET"
+    done
+
+    # Header
     title="HAPPY NEW YEAR"
-    title_x=$((center_x - ${#title} / 2))
-    title_y=$((center_y - 4))
+    title_x=$((center_x - ${#title}/2))
 
     printf '\033[%d;%dH%b%b%s%b' \
-        "$title_y" "$title_x" "$BOLD" "$GOLD" "$title" "$RESET"
+        "$((center_y - 4))" "$((title_x > 0 ? title_x : 1))" \
+        "$BOLD" "$GOLD" "$title" "$RESET"
 
-    # Animated 2027
-    case $((frame % 4)) in
+    # Moving 2027: right to left
+    year="2027"
+    year_y=$center_y
+    year_x=$((cols - (frame % (cols + 4))))
+
+    case $((frame / 3 % 4)) in
         0) year_color=$GOLD ;;
         1) year_color=$PINK ;;
         2) year_color=$CYAN ;;
         3) year_color=$WHITE ;;
     esac
 
-    year="2027"
-    year_x=$((center_x - 2))
-    year_y=$((center_y - 1))
-
-    printf '\033[%d;%dH%b%b' "$year_y" "$year_x" "$BOLD" "$year_color"
-    printf '  ____  _____  ____  ____ \n'
-    printf '\033[%d;%dH' "$((year_y + 1))" "$year_x"
-    printf ' |___ \|___ / |___ \|___ \\\n'
-    printf '\033[%d;%dH' "$((year_y + 2))" "$year_x"
-    printf '   __) | |_ \   __) | __) |\n'
-    printf '\033[%d;%dH' "$((year_y + 3))" "$year_x"
-    printf '  / __/ ___) | / __/ / __/\n'
-    printf '\033[%d;%dH' "$((year_y + 4))" "$year_x"
-    printf ' |_____|____/ |_____|_____|\n'
-    printf '%b' "$RESET"
-
-    # Greeting
-    greeting="Wishing you a wonderful year!"
-    greeting_x=$((center_x - ${#greeting} / 2))
-
-    printf '\033[%d;%dH%b%s%b' \
-        "$((center_y + 6))" "$greeting_x" "$CYAN" "$greeting" "$RESET"
+    if (( year_x >= 1 )); then
+        printf '\033[%d;%dH%b%b%s%b' \
+            "$year_y" "$year_x" "$BOLD" "$year_color" "$year" "$RESET"
+    elif (( year_x > -3 )); then
+        offset=$((-year_x + 1))
+        printf '\033[%d;1H%b%b%s%b' \
+            "$year_y" "$BOLD" "$year_color" \
+            "${year:offset}" "$RESET"
+    fi
 
     # Footer
-    footer="ZAKKTH-AI presents"
-    footer_x=$((center_x - ${#footer} / 2))
+    greeting="Wishing you a wonderful year!"
+    greeting_x=$((center_x - ${#greeting}/2))
 
     printf '\033[%d;%dH%b%s%b' \
-        "$((rows - 2))" "$footer_x" "$PINK" "$footer" "$RESET"
+        "$((center_y + 4))" "$((greeting_x > 0 ? greeting_x : 1))" \
+        "$CYAN" "$greeting" "$RESET"
+
+    footer="ZAKKTH-AI presents"
+    footer_x=$((center_x - ${#footer}/2))
+
+    printf '\033[%d;%dH%b%s%b' \
+        "$((rows - 1))" "$((footer_x > 0 ? footer_x : 1))" \
+        "$PINK" "$footer" "$RESET"
 
     frame=$((frame + 1))
-    sleep 0.25
+    sleep 0.08
 done
