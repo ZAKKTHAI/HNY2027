@@ -21,9 +21,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          PKGVER="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            PKGVER="${GITHUB_REF_NAME#v}"
+          else
+            PKGVER="1.0.0"
+          fi
 
           echo "pkgver=$PKGVER" >> "$GITHUB_OUTPUT"
+          echo "Package version: $PKGVER"
 
       # ShellScript検証
       - name: Validate shell script
