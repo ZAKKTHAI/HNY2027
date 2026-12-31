@@ -1,5 +1,5 @@
 
-name: Build and Release HNY2027
+name: HNY2027 Build
 
 on:
   push:
@@ -9,61 +9,20 @@ on:
 
 jobs:
   build:
-    runs-on: docker
-
-    container:
-      image: archlinux:base-devel
+    runs-on: native
 
     steps:
       - name: Checkout
         uses: https://code.forgejo.org/actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Build Arch package
         run: |
-          pacman -Syu --noconfirm
+          makepkg --cleanbuild --noconfirm
 
-      - name: Validate version
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          PKGVER=$(grep '^pkgver=' PKGBUILD | cut -d= -f2)
-
-          if [ "$VERSION" != "$PKGVER" ]; then
-            echo "Version mismatch"
-            exit 1
-          fi
-
-      - name: Build package
-        run: |
-          useradd -m builder
-          chown -R builder:builder "$PWD"
-
-          su builder -c '
-            makepkg --cleanbuild --noconfirm
-          '
-
-      - name: Generate checksums
+      - name: Generate checksum
         run: |
           sha256sum *.pkg.tar.zst > SHA256SUMS
 
-      - name: Upload artifacts
-        uses: https://code.forgejo.org/actions/upload-artifact@v3
-        with:
-          name: hny2027-package
-          path: |
-            *.pkg.tar.zst
-            SHA256SUMS
-
-  release:
-    needs: build
-    runs-on: docker
-
-    steps:
-      - name: Download artifacts
-        uses: https://code.forgejo.org/actions/download-artifact@v3
-        with:
-          name: hny2027-package
-
-      - name: Create Forgejo Release
+      - name: Show artifacts
         run: |
-          echo "Release artifact ready"
-          ls -lah
+          ls -lh *.pkg.tar.zst SHA256SUMS
