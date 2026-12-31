@@ -1,0 +1,1 @@
+/home/zakkth/Projects/NHY2027/hny2027.sh
