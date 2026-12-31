@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          makepkg --cleanbuild --nodeps --noconfirm
+          makepkg --cleanbuild --nodeps --noconfirm --force
 
       # 生成物確認
       - name: Check package
