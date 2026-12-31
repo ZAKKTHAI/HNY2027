@@ -1,5 +1,5 @@
 
-name: HNY2027 Build
+name: HNY2027 Build and Deploy
 
 on:
   push:
@@ -15,15 +15,99 @@ jobs:
       - name: Checkout
         uses: https://code.forgejo.org/actions/checkout@v4
 
-      - name: Validate script
+      # バージョン情報
+      - name: Generate metadata
+        id: metadata
         run: |
+          set -euo pipefail
+
+          PKGVER="${GITHUB_REF_NAME#v}"
+
+          echo "pkgver=$PKGVER" >> "$GITHUB_OUTPUT"
+
+      # ShellScript検証
+      - name: Validate shell script
+        run: |
+          set -euo pipefail
+
           bash -n hny2027.sh
 
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck hny2027.sh
+          fi
+
+      # PKGBUILD生成
+      - name: Generate PKGBUILD
+        env:
+          PKGVER: ${{ steps.metadata.outputs.pkgver }}
+        run: |
+          set -euo pipefail
+
+          cat > PKGBUILD <<EOF
+          pkgname=hny2027
+          pkgver=${PKGVER}
+          pkgrel=1
+          pkgdesc="Happy New Year 2027 terminal animation"
+          arch=('any')
+          url="https://github.com/ZAKKTHAI/HNY2027"
+          license=('MIT')
+          depends=('bash')
+          source=('hny2027.sh')
+          sha256sums=('SKIP')
+
+          package() {
+              install -Dm755 "\$srcdir/hny2027.sh" \
+                  "\$pkgdir/usr/bin/hny2027"
+          }
+          EOF
+
+          cat PKGBUILD
+
+      # Archパッケージ生成
       - name: Build package
         run: |
-          chmod +x hny2027.sh
-          makepkg --cleanbuild --noconfirm
+          set -euo pipefail
 
-      - name: Generate checksum
+          makepkg --cleanbuild --nodeps --noconfirm
+
+      # 生成物確認
+      - name: Check package
+        id: package
         run: |
-          sha256sum *.pkg.tar.zst > SHA256SUMS
+          set -euo pipefail
+          shopt -s nullglob
+
+          packages=(*.pkg.tar.zst)
+
+          if [ "${#packages[@]}" -ne 1 ]; then
+              echo "Expected exactly one package"
+              exit 1
+          fi
+
+          PACKAGE="${packages[0]}"
+
+          echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
+
+          pacman -Qp "$PACKAGE"
+          ls -lh "$PACKAGE"
+
+      # Forgejo Artifact保存
+      - name: Upload package artifact
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: hny2027-arch-package
+          path: "*.pkg.tar.zst"
+          if-no-files-found: error
+
+      # ローカルPacmanリポジトリへ登録
+      - name: Deploy to local Pacman repository
+        env:
+          PACKAGE: ${{ steps.package.outputs.package }}
+        run: |
+          set -euo pipefail
+
+          echo "Deploying: $PACKAGE"
+
+          sudo -n /usr/local/sbin/deploy-pacman-package "$PWD/$PACKAGE"
+
+          echo "Pacman repository deployment completed."
