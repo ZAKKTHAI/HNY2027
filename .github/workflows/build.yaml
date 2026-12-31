@@ -9,20 +9,21 @@ on:
 
 jobs:
   build:
-    runs-on: native
+    runs-on: native-rust
 
     steps:
       - name: Checkout
         uses: https://code.forgejo.org/actions/checkout@v4
 
-      - name: Build Arch package
+      - name: Validate script
         run: |
+          bash -n hny2027.sh
+
+      - name: Build package
+        run: |
+          chmod +x hny2027.sh
           makepkg --cleanbuild --noconfirm
 
       - name: Generate checksum
         run: |
           sha256sum *.pkg.tar.zst > SHA256SUMS
-
-      - name: Show artifacts
-        run: |
-          ls -lh *.pkg.tar.zst SHA256SUMS
